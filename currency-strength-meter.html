@@ -1,0 +1,1060 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Currency Strength Meter</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0c10;
+    --surface: #12151c;
+    --surface2: #1a1e29;
+    --border: #252a38;
+    --accent: #00e5ff;
+    --accent2: #7b61ff;
+    --green: #00e676;
+    --red: #ff1744;
+    --yellow: #ffea00;
+    --text: #e8eaf6;
+    --muted: #546e8a;
+    --font-mono: 'Space Mono', monospace;
+    --font-sans: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid scanlines background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.02) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 1300px;
+    margin: 0 auto;
+    padding: 24px 20px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 36px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .logo-icon {
+    width: 40px; height: 40px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    box-shadow: 0 0 20px rgba(0,229,255,0.3);
+  }
+
+  .logo-text {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+  }
+
+  .logo-text span { color: var(--accent); }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .status-dot {
+    display: flex; align-items: center; gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px var(--green);
+    animation: pulse 2s infinite;
+  }
+
+  .dot.loading { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: none; }
+  .dot.error { background: var(--red); box-shadow: 0 0 8px var(--red); animation: none; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  #last-updated {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    text-align: right;
+  }
+
+  /* TABS */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    background: var(--surface);
+    padding: 4px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    margin-bottom: 28px;
+    width: fit-content;
+  }
+
+  .tab {
+    padding: 8px 20px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font-sans);
+    transition: all 0.2s;
+    letter-spacing: 0.3px;
+  }
+
+  .tab.active {
+    background: var(--accent);
+    color: #000;
+    box-shadow: 0 0 16px rgba(0,229,255,0.4);
+  }
+
+  .tab:hover:not(.active) { color: var(--text); background: var(--surface2); }
+
+  /* STRENGTH GRID */
+  .strength-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+    margin-bottom: 36px;
+  }
+
+  .currency-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    transition: border-color 0.3s, transform 0.2s;
+    position: relative;
+    overflow: hidden;
+    animation: cardIn 0.4s ease both;
+  }
+
+  .currency-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+  }
+
+  .currency-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--bar-color, var(--accent));
+    opacity: 0.8;
+  }
+
+  @keyframes cardIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+
+  .currency-flag {
+    display: flex; align-items: center; gap: 10px;
+  }
+
+  .flag-icon {
+    font-size: 24px;
+    line-height: 1;
+  }
+
+  .currency-code {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+
+  .currency-name {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    margin-top: 2px;
+  }
+
+  .score-badge {
+    font-family: var(--font-mono);
+    font-size: 20px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: rgba(0,229,255,0.08);
+    border: 1px solid rgba(0,229,255,0.15);
+  }
+
+  .change-pill {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    padding: 3px 8px;
+    border-radius: 20px;
+    font-weight: 700;
+  }
+
+  .change-pill.up { background: rgba(0,230,118,0.15); color: var(--green); }
+  .change-pill.down { background: rgba(255,23,68,0.15); color: var(--red); }
+  .change-pill.neutral { background: rgba(255,234,0,0.1); color: var(--yellow); }
+
+  /* Bar */
+  .bar-track {
+    height: 8px;
+    background: var(--surface2);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 8px;
+    border: 1px solid var(--border);
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    background: var(--bar-color, var(--accent));
+    transition: width 1.2s cubic-bezier(0.4,0,0.2,1);
+    box-shadow: 0 0 8px var(--bar-color, var(--accent));
+    width: 0%;
+  }
+
+  .bar-labels {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  /* RANKING SECTION */
+  .section-title {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 16px;
+    font-family: var(--font-mono);
+  }
+
+  .ranking-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 36px;
+  }
+
+  .rank-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    animation: cardIn 0.3s ease both;
+    transition: border-color 0.2s;
+  }
+
+  .rank-row:hover { border-color: var(--accent); }
+
+  .rank-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted);
+    width: 24px;
+    text-align: center;
+  }
+
+  .rank-num.gold { color: #ffd700; }
+  .rank-num.silver { color: #c0c0c0; }
+  .rank-num.bronze { color: #cd7f32; }
+
+  .rank-flag { font-size: 20px; }
+
+  .rank-code {
+    font-size: 15px;
+    font-weight: 700;
+    width: 45px;
+    letter-spacing: 0.5px;
+  }
+
+  .rank-bar-track {
+    flex: 1;
+    height: 6px;
+    background: var(--surface2);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .rank-bar-fill {
+    height: 100%;
+    border-radius: 3px;
+    background: var(--bar-color, var(--accent));
+    transition: width 1.2s cubic-bezier(0.4,0,0.2,1);
+    width: 0%;
+  }
+
+  .rank-score {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    width: 40px;
+    text-align: right;
+  }
+
+  .rank-change {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    width: 55px;
+    text-align: right;
+  }
+
+  /* CHART SECTION */
+  .chart-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    margin-bottom: 36px;
+  }
+
+  .chart-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .chart-title {
+    font-size: 16px;
+    font-weight: 800;
+  }
+
+  .chart-subtitle {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    margin-top: 4px;
+  }
+
+  #strengthChart {
+    max-height: 320px;
+  }
+
+  /* PAIRS TABLE */
+  .pairs-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    margin-bottom: 36px;
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  thead th {
+    text-align: left;
+    padding: 10px 14px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  tbody tr {
+    border-bottom: 1px solid rgba(37,42,56,0.5);
+    transition: background 0.15s;
+  }
+
+  tbody tr:hover { background: var(--surface2); }
+
+  tbody td {
+    padding: 10px 14px;
+  }
+
+  .pair-name { font-weight: 700; color: var(--accent); }
+  .positive { color: var(--green); }
+  .negative { color: var(--red); }
+  .neutral-text { color: var(--yellow); }
+
+  /* LOADING STATE */
+  .loading-overlay {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 80px 20px;
+    gap: 16px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 13px;
+  }
+
+  .spinner {
+    width: 32px; height: 32px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ERROR STATE */
+  .error-box {
+    background: rgba(255,23,68,0.08);
+    border: 1px solid rgba(255,23,68,0.3);
+    border-radius: 10px;
+    padding: 20px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--red);
+  }
+
+  /* FOOTER */
+  footer {
+    border-top: 1px solid var(--border);
+    padding-top: 20px;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    line-height: 1.6;
+  }
+
+  /* REFRESH BUTTON */
+  .refresh-btn {
+    padding: 8px 18px;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .refresh-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .refresh-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* HIDDEN */
+  .hidden { display: none !important; }
+
+  @media (max-width: 600px) {
+    .strength-grid { grid-template-columns: 1fr 1fr; }
+    header { flex-direction: column; align-items: flex-start; }
+    .tabs { width: 100%; overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">📈</div>
+      <div>
+        <div class="logo-text">Forex<span>Strength</span></div>
+        <div style="font-size:11px;color:var(--muted);font-family:var(--font-mono)">Real-time Currency Power Index</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div id="last-updated">Fetching data...</div>
+      <div class="status-dot">
+        <div class="dot loading" id="status-dot"></div>
+        <span id="status-text">Loading</span>
+      </div>
+      <button class="refresh-btn" id="refresh-btn" onclick="loadData()">
+        ↻ Refresh
+      </button>
+    </div>
+  </header>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab active" onclick="showView('cards')">Cards</button>
+    <button class="tab" onclick="showView('ranking')">Ranking</button>
+    <button class="tab" onclick="showView('chart')">Chart</button>
+    <button class="tab" onclick="showView('pairs')">Pairs Table</button>
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <div id="main-content">
+    <div class="loading-overlay" id="loading-state">
+      <div class="spinner"></div>
+      <div>Fetching real-time forex data...</div>
+      <div style="font-size:11px;opacity:0.6">Using Fawazahmed0 Currency API (Free)</div>
+    </div>
+
+    <!-- CARDS VIEW -->
+    <div id="view-cards" class="hidden">
+      <div class="strength-grid" id="cards-grid"></div>
+    </div>
+
+    <!-- RANKING VIEW -->
+    <div id="view-ranking" class="hidden">
+      <div class="section-title">↑ Strongest → Weakest</div>
+      <div class="ranking-list" id="ranking-list"></div>
+    </div>
+
+    <!-- CHART VIEW -->
+    <div id="view-chart" class="hidden">
+      <div class="chart-section">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">Currency Strength Comparison</div>
+            <div class="chart-subtitle">Based on 24h % change across all major pairs</div>
+          </div>
+        </div>
+        <canvas id="strengthChart"></canvas>
+      </div>
+      <div class="chart-section">
+        <div class="chart-header">
+          <div>
+            <div class="chart-title">Strength vs Weakness Radar</div>
+            <div class="chart-subtitle">Normalized 0–10 scale</div>
+          </div>
+        </div>
+        <canvas id="radarChart" style="max-height:360px;margin:auto;display:block;max-width:480px;"></canvas>
+      </div>
+    </div>
+
+    <!-- PAIRS TABLE VIEW -->
+    <div id="view-pairs" class="hidden">
+      <div class="pairs-section">
+        <div class="section-title">All Major Currency Pairs — 24h Change</div>
+        <table id="pairs-table">
+          <thead>
+            <tr>
+              <th>Pair</th>
+              <th>Today Rate</th>
+              <th>Yesterday Rate</th>
+              <th>24h Change</th>
+              <th>% Change</th>
+              <th>Signal</th>
+            </tr>
+          </thead>
+          <tbody id="pairs-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <div>Data: Fawazahmed0 Currency API (CDN-hosted, free) • Updated: Daily ECB rates</div>
+    <div>Strength = average % change across all cross pairs | Scale: 0 (weakest) → 10 (strongest)</div>
+  </footer>
+
+</div>
+
+<script>
+// =============================================
+//  CONFIGURATION
+// =============================================
+const CURRENCIES = [
+  { code: 'usd', name: 'US Dollar',    flag: '🇺🇸', color: '#00e5ff' },
+  { code: 'eur', name: 'Euro',         flag: '🇪🇺', color: '#7b61ff' },
+  { code: 'gbp', name: 'Brit Pound',   flag: '🇬🇧', color: '#ff6e40' },
+  { code: 'jpy', name: 'Japanese Yen', flag: '🇯🇵', color: '#ff1744' },
+  { code: 'chf', name: 'Swiss Franc',  flag: '🇨🇭', color: '#00e676' },
+  { code: 'aud', name: 'Aus Dollar',   flag: '🇦🇺', color: '#ffea00' },
+  { code: 'nzd', name: 'NZ Dollar',    flag: '🇳🇿', color: '#40c4ff' },
+  { code: 'cad', name: 'Can Dollar',   flag: '🇨🇦', color: '#f06292' },
+];
+
+const CODES = CURRENCIES.map(c => c.code);
+
+// Generate all 28 cross pairs
+const PAIRS = [];
+for (let i = 0; i < CODES.length; i++) {
+  for (let j = i + 1; j < CODES.length; j++) {
+    PAIRS.push({ base: CODES[i], quote: CODES[j] });
+  }
+}
+
+let strengthData = null;
+let pairsData = [];
+let chartBar = null;
+let chartRadar = null;
+let currentView = 'cards';
+
+// =============================================
+//  API FETCHING
+// =============================================
+function getDateStr(daysAgo = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return d.toISOString().split('T')[0];
+}
+
+async function fetchRates(base, dateTag = 'latest') {
+  // Primary CDN
+  const url = dateTag === 'latest'
+    ? `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/${base}.json`
+    : `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${dateTag}/v1/currencies/${base}.json`;
+
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json = await res.json();
+  return json[base]; // returns object: { usd: 1, eur: 0.92, ... }
+}
+
+async function fetchAllRates() {
+  const yesterday = getDateStr(1);
+  const today = getDateStr(0);
+
+  // Fetch today + yesterday for each base currency
+  const results = { today: {}, yesterday: {} };
+
+  for (const code of CODES) {
+    try {
+      results.today[code] = await fetchRates(code, 'latest');
+      results.yesterday[code] = await fetchRates(code, yesterday);
+    } catch(e) {
+      // fallback: try day before
+      try {
+        results.yesterday[code] = await fetchRates(code, getDateStr(2));
+      } catch(e2) {
+        console.warn(`Failed to fetch rates for ${code}`, e2);
+        results.yesterday[code] = results.today[code]; // no change fallback
+      }
+    }
+  }
+
+  return results;
+}
+
+// =============================================
+//  STRENGTH CALCULATION
+// =============================================
+function calcStrengths(rates) {
+  const scores = {}; // code → array of % changes
+  CODES.forEach(c => scores[c] = []);
+  const pairResults = [];
+
+  for (const pair of PAIRS) {
+    const { base, quote } = pair;
+    try {
+      const todayRate   = rates.today[base][quote];
+      const yestRate    = rates.yesterday[base][quote];
+      if (!todayRate || !yestRate || yestRate === 0) continue;
+      const pct = ((todayRate - yestRate) / yestRate) * 100;
+
+      // base currency gains strength when pair goes up
+      // quote currency loses strength when pair goes up
+      scores[base].push(+pct);
+      scores[quote].push(-pct);
+
+      pairResults.push({
+        pair: `${base.toUpperCase()}/${quote.toUpperCase()}`,
+        todayRate: todayRate.toFixed(6),
+        yestRate: yestRate.toFixed(6),
+        change: (todayRate - yestRate).toFixed(6),
+        pct: pct.toFixed(4),
+      });
+    } catch(e) { /* skip */ }
+  }
+
+  // Average % change per currency
+  const rawScores = {};
+  for (const code of CODES) {
+    const arr = scores[code];
+    rawScores[code] = arr.length ? arr.reduce((a,b) => a+b, 0) / arr.length : 0;
+  }
+
+  // Normalize 0–10 scale
+  const vals = Object.values(rawScores);
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const range = max - min || 1;
+
+  const normalized = {};
+  for (const code of CODES) {
+    normalized[code] = ((rawScores[code] - min) / range) * 10;
+  }
+
+  return { normalized, rawScores, pairResults };
+}
+
+// =============================================
+//  RENDER FUNCTIONS
+// =============================================
+function getStrengthColor(score) {
+  if (score >= 7.5) return '#00e676';
+  if (score >= 5.5) return '#40c4ff';
+  if (score >= 4)   return '#ffea00';
+  if (score >= 2)   return '#ff6e40';
+  return '#ff1744';
+}
+
+function getStrengthLabel(score) {
+  if (score >= 7.5) return 'STRONG';
+  if (score >= 5.5) return 'BULLISH';
+  if (score >= 4)   return 'NEUTRAL';
+  if (score >= 2)   return 'BEARISH';
+  return 'WEAK';
+}
+
+function renderCards(data) {
+  const grid = document.getElementById('cards-grid');
+  grid.innerHTML = '';
+  const { normalized, rawScores } = data;
+
+  // Sort by strength descending
+  const sorted = CURRENCIES.slice().sort((a, b) => normalized[b.code] - normalized[a.code]);
+
+  sorted.forEach((cur, i) => {
+    const score = normalized[cur.code];
+    const raw = rawScores[cur.code];
+    const barColor = getStrengthColor(score);
+    const label = getStrengthLabel(score);
+    const changeClass = raw > 0.01 ? 'up' : raw < -0.01 ? 'down' : 'neutral';
+
+    const card = document.createElement('div');
+    card.className = 'currency-card';
+    card.style.cssText = `--bar-color:${barColor};animation-delay:${i*0.05}s`;
+    card.innerHTML = `
+      <div class="card-top">
+        <div class="currency-flag">
+          <span class="flag-icon">${cur.flag}</span>
+          <div>
+            <div class="currency-code" style="color:${barColor}">${cur.code.toUpperCase()}</div>
+            <div class="currency-name">${cur.name}</div>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+          <div class="score-badge" style="color:${barColor};border-color:${barColor}33">${score.toFixed(2)}</div>
+          <div class="change-pill ${changeClass}">${raw >= 0 ? '+' : ''}${raw.toFixed(3)}%</div>
+        </div>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" id="bar-${cur.code}" style="--bar-color:${barColor}"></div>
+      </div>
+      <div class="bar-labels">
+        <span style="color:${barColor};font-size:11px;font-weight:700">${label}</span>
+        <span>0 ─── 10</span>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  // Animate bars after paint
+  requestAnimationFrame(() => setTimeout(() => {
+    sorted.forEach(cur => {
+      const el = document.getElementById(`bar-${cur.code}`);
+      if (el) el.style.width = `${(normalized[cur.code] / 10) * 100}%`;
+    });
+  }, 50));
+}
+
+function renderRanking(data) {
+  const list = document.getElementById('ranking-list');
+  list.innerHTML = '';
+  const { normalized, rawScores } = data;
+
+  const sorted = CURRENCIES.slice().sort((a, b) => normalized[b.code] - normalized[a.code]);
+
+  sorted.forEach((cur, i) => {
+    const score = normalized[cur.code];
+    const raw = rawScores[cur.code];
+    const barColor = getStrengthColor(score);
+    const rankClass = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
+    const changeClass = raw > 0.01 ? 'positive' : raw < -0.01 ? 'negative' : 'neutral-text';
+
+    const row = document.createElement('div');
+    row.className = 'rank-row';
+    row.style.setProperty('--bar-color', barColor);
+    row.style.animationDelay = `${i * 0.05}s`;
+    row.innerHTML = `
+      <div class="rank-num ${rankClass}">${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i+1}`}</div>
+      <div class="rank-flag">${cur.flag}</div>
+      <div class="rank-code" style="color:${barColor}">${cur.code.toUpperCase()}</div>
+      <div class="rank-bar-track">
+        <div class="rank-bar-fill" id="rbar-${cur.code}"></div>
+      </div>
+      <div class="rank-score" style="color:${barColor}">${score.toFixed(2)}</div>
+      <div class="rank-change ${changeClass}">${raw >= 0 ? '+' : ''}${raw.toFixed(3)}%</div>
+    `;
+    list.appendChild(row);
+  });
+
+  requestAnimationFrame(() => setTimeout(() => {
+    sorted.forEach(cur => {
+      const el = document.getElementById(`rbar-${cur.code}`);
+      if (el) el.style.width = `${(normalized[cur.code] / 10) * 100}%`;
+    });
+  }, 50));
+}
+
+function renderChart(data) {
+  const { normalized, rawScores } = data;
+  const sorted = CURRENCIES.slice().sort((a, b) => normalized[b.code] - normalized[a.code]);
+
+  const labels = sorted.map(c => c.code.toUpperCase());
+  const scores = sorted.map(c => normalized[c.code]);
+  const colors = sorted.map(c => getStrengthColor(normalized[c.code]));
+
+  // Bar chart
+  if (chartBar) chartBar.destroy();
+  const ctxBar = document.getElementById('strengthChart').getContext('2d');
+  chartBar = new Chart(ctxBar, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Strength Score (0–10)',
+        data: scores,
+        backgroundColor: colors.map(c => c + '33'),
+        borderColor: colors,
+        borderWidth: 2,
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true,
+      animation: { duration: 1000, easing: 'easeOutQuart' },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#12151c',
+          borderColor: '#252a38',
+          borderWidth: 1,
+          titleColor: '#00e5ff',
+          bodyColor: '#e8eaf6',
+          callbacks: {
+            label: (ctx) => ` Score: ${ctx.raw.toFixed(2)} / 10`
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: '#252a38' },
+          ticks: { color: '#e8eaf6', font: { family: 'Space Mono', size: 12, weight: 'bold' } }
+        },
+        y: {
+          min: 0, max: 10,
+          grid: { color: '#252a38' },
+          ticks: { color: '#546e8a', font: { family: 'Space Mono', size: 11 } }
+        }
+      }
+    }
+  });
+
+  // Radar chart
+  if (chartRadar) chartRadar.destroy();
+  const ctxRadar = document.getElementById('radarChart').getContext('2d');
+  chartRadar = new Chart(ctxRadar, {
+    type: 'radar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Strength',
+        data: scores,
+        backgroundColor: 'rgba(0,229,255,0.08)',
+        borderColor: '#00e5ff',
+        borderWidth: 2,
+        pointBackgroundColor: colors,
+        pointBorderColor: colors,
+        pointRadius: 5,
+      }]
+    },
+    options: {
+      responsive: true,
+      animation: { duration: 1000 },
+      plugins: { legend: { display: false } },
+      scales: {
+        r: {
+          min: 0, max: 10,
+          grid: { color: '#252a38' },
+          angleLines: { color: '#252a38' },
+          ticks: { display: false },
+          pointLabels: {
+            color: '#e8eaf6',
+            font: { family: 'Space Mono', size: 12, weight: 'bold' }
+          }
+        }
+      }
+    }
+  });
+}
+
+function renderPairs(data) {
+  const tbody = document.getElementById('pairs-tbody');
+  tbody.innerHTML = '';
+
+  data.pairResults.sort((a, b) => Math.abs(parseFloat(b.pct)) - Math.abs(parseFloat(a.pct)));
+
+  data.pairResults.forEach(p => {
+    const pct = parseFloat(p.pct);
+    const cls = pct > 0.001 ? 'positive' : pct < -0.001 ? 'negative' : 'neutral-text';
+    const signal = pct > 0.05 ? '↑ BULL' : pct < -0.05 ? '↓ BEAR' : '→ FLAT';
+    const sigCls = pct > 0.05 ? 'positive' : pct < -0.05 ? 'negative' : 'neutral-text';
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="pair-name">${p.pair}</td>
+      <td>${p.todayRate}</td>
+      <td>${p.yestRate}</td>
+      <td class="${cls}">${parseFloat(p.change) >= 0 ? '+' : ''}${p.change}</td>
+      <td class="${cls}">${pct >= 0 ? '+' : ''}${p.pct}%</td>
+      <td class="${sigCls}">${signal}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// =============================================
+//  VIEW SWITCHING
+// =============================================
+function showView(view) {
+  currentView = view;
+  ['cards', 'ranking', 'chart', 'pairs'].forEach(v => {
+    document.getElementById(`view-${v}`)?.classList.add('hidden');
+  });
+  document.getElementById(`view-${view}`)?.classList.remove('hidden');
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    const views = ['cards','ranking','chart','pairs'];
+    t.classList.toggle('active', views[i] === view);
+  });
+  if (strengthData) {
+    if (view === 'chart') renderChart(strengthData);
+    if (view === 'ranking') renderRanking(strengthData);
+  }
+}
+
+// =============================================
+//  MAIN LOAD
+// =============================================
+async function loadData() {
+  const dot = document.getElementById('status-dot');
+  const statusText = document.getElementById('status-text');
+  const refreshBtn = document.getElementById('refresh-btn');
+  const loadingState = document.getElementById('loading-state');
+
+  dot.className = 'dot loading';
+  statusText.textContent = 'Loading';
+  refreshBtn.disabled = true;
+
+  // Show loading in current view
+  ['cards','ranking','chart','pairs'].forEach(v => {
+    document.getElementById(`view-${v}`)?.classList.add('hidden');
+  });
+  loadingState.classList.remove('hidden');
+
+  try {
+    const rates = await fetchAllRates();
+    const result = calcStrengths(rates);
+    strengthData = result;
+
+    loadingState.classList.add('hidden');
+
+    renderCards(result);
+    renderPairs(result);
+
+    showView(currentView);
+
+    dot.className = 'dot';
+    statusText.textContent = 'Live';
+    const now = new Date();
+    document.getElementById('last-updated').innerHTML =
+      `Updated: ${now.toUTCString().replace(' GMT', ' UTC')}`;
+
+  } catch(err) {
+    loadingState.innerHTML = `
+      <div class="error-box">
+        ⚠ Failed to load data: ${err.message}<br>
+        <small>Check your internet connection and try again.</small><br><br>
+        <button class="refresh-btn" onclick="loadData()" style="margin:auto">↻ Retry</button>
+      </div>
+    `;
+    dot.className = 'dot error';
+    statusText.textContent = 'Error';
+  } finally {
+    refreshBtn.disabled = false;
+  }
+}
+
+// Auto-refresh every 5 minutes
+setInterval(loadData, 5 * 60 * 1000);
+
+// Initial load
+loadData();
+</script>
+</body>
+</html>
